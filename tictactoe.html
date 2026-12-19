@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Крестики-нолики</title>
+<style>
+  :root {
+    --bg: #0f1420;
+    --panel: #1a2233;
+    --cell: #232e45;
+    --cell-hover: #2c3a57;
+    --line: #3a4a6e;
+    --x: #4fc3f7;
+    --o: #ff8a65;
+    --text: #e8eefc;
+    --muted: #8fa0c0;
+    --accent: #7c8cff;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(1200px 800px at 50% -10%, #1b2540, var(--bg));
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, sans-serif;
+    padding: 20px;
+  }
+
+  .game {
+    width: min(94vw, 420px);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 24px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .45);
+  }
+
+  h1 {
+    text-align: center;
+    font-size: 26px;
+    letter-spacing: .5px;
+    margin-bottom: 16px;
+  }
+
+  .modes, .diffs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .modes button, .diffs button {
+    flex: 1;
+    padding: 9px 6px;
+    font-size: 13px;
+    color: var(--muted);
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    cursor: pointer;
+    transition: .2s;
+  }
+
+  .modes button.active, .diffs button.active {
+    color: var(--text);
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .hidden { display: none !important; }
+
+  .status {
+    text-align: center;
+    font-size: 17px;
+    min-height: 26px;
+    margin-bottom: 12px;
+  }
+
+  .status .turn-x { color: var(--x); }
+  .status .turn-o { color: var(--o); }
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .cell {
+    aspect-ratio: 1;
+    background: var(--cell);
+    border: none;
+    border-radius: 12px;
+    font-size: clamp(40px, 11vw, 60px);
+    font-weight: 700;
+    line-height: 1;
+    color: var(--text);
+    cursor: pointer;
+    transition: background .15s, transform .1s;
+    user-select: none;
+  }
+
+  .cell:hover:not(:disabled) { background: var(--cell-hover); }
+  .cell:active:not(:disabled) { transform: scale(.96); }
+
+  .cell.x { color: var(--x); animation: pop .18s ease-out; }
+  .cell.o { color: var(--o); animation: pop .18s ease-out; }
+
+  .cell.win {
+    background: rgba(124, 140, 255, .28);
+    outline: 2px solid var(--accent);
+  }
+
+  @keyframes pop {
+    0%   { transform: scale(.3); opacity: 0; }
+    70%  { transform: scale(1.15); }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  .score {
+    display: flex;
+    justify-content: space-around;
+    margin: 16px 0;
+    padding: 12px;
+    background: var(--bg);
+    border-radius: 12px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .score b {
+    display: block;
+    font-size: 22px;
+    color: var(--text);
+    margin-top: 4px;
+  }
+
+  .controls {
+    display: flex;
+    gap: 8px;
+  }
+
+  .controls button {
+    flex: 1;
+    padding: 12px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    background: var(--accent);
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: .2s;
+  }
+
+  .controls button.ghost {
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--muted);
+  }
+
+  .controls button:hover { filter: brightness(1.15); }
+</style>
+</head>
+<body>
+  <div class="game">
+    <h1>Крестики-нолики</h1>
+
+    <div class="modes">
+      <button id="mode-pvp" class="active">Двое игроков</button>
+      <button id="mode-pvc">Против компьютера</button>
+    </div>
+
+    <div class="diffs hidden" id="diffs">
+      <button id="diff-easy" class="active">Простой</button>
+      <button id="diff-hard">Сложный</button>
+    </div>
+
+    <div class="status" id="status"></div>
+
+    <div class="board" id="board"></div>
+
+    <div class="score">
+      <div>Крестики (X)<b id="score-x">0</b></div>
+      <div>Ничьи<b id="score-d">0</b></div>
+      <div>Нолики (O)<b id="score-o">0</b></div>
+    </div>
+
+    <div class="controls">
+      <button id="restart">Новая игра</button>
+      <button id="reset-score" class="ghost">Сбросить счёт</button>
+    </div>
+  </div>
+
+<script>
+  const LINES = [
+    [0,1,2],[3,4,5],[6,7,8],   // строки
+    [0,3,6],[1,4,7],[2,5,8],   // столбцы
+    [0,4,8],[2,4,6]            // диагонали
+  ];
+
+  const boardEl   = document.getElementById('board');
+  const statusEl  = document.getElementById('status');
+  const scoreXEl  = document.getElementById('score-x');
+  const scoreOEl  = document.getElementById('score-o');
+  const scoreDEl  = document.getElementById('score-d');
+
+  let board, current, over, vsComputer, aiThinking;
+  let difficulty = 'easy'; // 'easy' — случайные ходы, 'hard' — минимакс
+
+  function createBoard() {
+    boardEl.innerHTML = '';
+    for (let i = 0; i < 9; i++) {
+      const btn = document.createElement('button');
+      btn.className = 'cell';
+      btn.dataset.i = i;
+      btn.addEventListener('click', () => onCellClick(i));
+      boardEl.appendChild(btn);
+    }
+  }
+
+  function newGame() {
+    board = Array(9).fill(null);
+    current = 'X';
+    over = false;
+    aiThinking = false;
+    createBoard();
+    renderStatus();
+    // Компьютер начинает вторым, но если когда-нибудь решим иначе — ход сразу
+    maybeAiMove();
+  }
+
+  function renderStatus(text) {
+    if (text) { statusEl.innerHTML = text; return; }
+    statusEl.innerHTML = over
+      ? text
+      : `Ход: <span class="turn-${current.toLowerCase()}">${current === 'X' ? '✕ крестик' : '◯ нолик'}</span>`;
+  }
+
+  function onCellClick(i) {
+    if (over || aiThinking || board[i]) return;
+    makeMove(i);
+    if (!over) maybeAiMove();
+  }
+
+  function makeMove(i) {
+    board[i] = current;
+    const cell = boardEl.children[i];
+    cell.textContent = current === 'X' ? '✕' : '◯';
+    cell.classList.add(current.toLowerCase());
+    cell.disabled = true;
+
+    const win = getWin(board);
+    if (win) {
+      over = true;
+      win.line.forEach(idx => boardEl.children[idx].classList.add('win'));
+      bumpScore(current);
+      renderStatus(`Победа: <span class="turn-${current.toLowerCase()}">${current === 'X' ? '✕' : '◯'}</span> 🎉`);
+    } else if (board.every(Boolean)) {
+      over = true;
+      bumpScore('D');
+      renderStatus('Ничья 🤝');
+    } else {
+      current = current === 'X' ? 'O' : 'X';
+      renderStatus();
+    }
+  }
+
+  function getWin(b) {
+    for (const line of LINES) {
+      const [a, c, d] = line;
+      if (b[a] && b[a] === b[c] && b[a] === b[d]) return { player: b[a], line };
+    }
+    return null;
+  }
+
+  function bumpScore(key) {
+    const el = key === 'X' ? scoreXEl : key === 'O' ? scoreOEl : scoreDEl;
+    el.textContent = +el.textContent + 1;
+  }
+
+  // --- Компьютер: два уровня сложности ---
+  function maybeAiMove() {
+    if (over || !vsComputer || current !== 'O') return;
+    aiThinking = true;
+    renderStatus('Компьютер думает…');
+    setTimeout(() => {
+      const move = difficulty === 'hard' ? minimax(board, 'O').index : randomMove();
+      aiThinking = false;
+      if (move !== undefined && !over) makeMove(move);
+    }, 400); // небольшая пауза для естественности
+  }
+
+  // Простой уровень: случайная свободная клетка
+  function randomMove() {
+    const empty = board.map((v, i) => v === null ? i : null).filter(v => v !== null);
+    return empty[Math.floor(Math.random() * empty.length)];
+  }
+
+  function minimax(b, player) {
+    const win = getWin(b);
+    if (win) return { score: win.player === 'O' ? 10 : -10 };
+    const empty = b.map((v, i) => v === null ? i : null).filter(v => v !== null);
+    if (empty.length === 0) return { score: 0 };
+
+    let best = null;
+    for (const i of empty) {
+      b[i] = player;
+      const result = minimax(b, player === 'O' ? 'X' : 'O');
+      b[i] = null;
+      const score = result.score - Math.sign(result.score) * 0.1; // предпочитаем быструю победу
+      if (best === null ||
+          (player === 'O' && score > best.score) ||
+          (player === 'X' && score < best.score)) {
+        best = { index: i, score };
+      }
+    }
+    return best;
+  }
+
+  // --- Управление режимом, сложностью и кнопками ---
+  function setMode(pvc) {
+    vsComputer = pvc;
+    document.getElementById('mode-pvp').classList.toggle('active', !pvc);
+    document.getElementById('mode-pvc').classList.toggle('active', pvc);
+    document.getElementById('diffs').classList.toggle('hidden', !pvc);
+    newGame();
+  }
+
+  function setDifficulty(level) {
+    difficulty = level;
+    document.getElementById('diff-easy').classList.toggle('active', level === 'easy');
+    document.getElementById('diff-hard').classList.toggle('active', level === 'hard');
+    newGame();
+  }
+
+  document.getElementById('mode-pvp').addEventListener('click', () => setMode(false));
+  document.getElementById('mode-pvc').addEventListener('click', () => setMode(true));
+  document.getElementById('diff-easy').addEventListener('click', () => setDifficulty('easy'));
+  document.getElementById('diff-hard').addEventListener('click', () => setDifficulty('hard'));
+  document.getElementById('restart').addEventListener('click', newGame);
+  document.getElementById('reset-score').addEventListener('click', () => {
+    scoreXEl.textContent = scoreOEl.textContent = scoreDEl.textContent = '0';
+    newGame();
+  });
+
+  newGame();
+</script>
+</body>
+</html>
