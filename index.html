@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Мини-игры</title>
+<style>
+  :root {
+    --bg: #0f1420;
+    --panel: #1a2233;
+    --card: #232e45;
+    --card-hover: #2c3a57;
+    --line: #3a4a6e;
+    --x: #4fc3f7;
+    --o: #ff8a65;
+    --pac: #ffd54f;
+    --text: #e8eefc;
+    --muted: #8fa0c0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(1200px 800px at 50% -10%, #1b2540, var(--bg));
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, sans-serif;
+    padding: 20px;
+  }
+
+  .wrap {
+    width: min(94vw, 560px);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 28px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .45);
+  }
+
+  h1 {
+    text-align: center;
+    font-size: 28px;
+    letter-spacing: .5px;
+    margin-bottom: 6px;
+  }
+
+  .subtitle {
+    text-align: center;
+    color: var(--muted);
+    font-size: 14px;
+    margin-bottom: 24px;
+  }
+
+  .games {
+    display: grid;
+    gap: 14px;
+  }
+
+  .games a {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 18px 20px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    text-decoration: none;
+    color: var(--text);
+    transition: background .15s, transform .15s;
+  }
+
+  .games a:hover {
+    background: var(--card-hover);
+    transform: translateY(-2px);
+  }
+
+  .icon {
+    width: 52px;
+    height: 52px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, .05);
+    font-size: 26px;
+    font-weight: bold;
+  }
+
+  .icon-ttt .x { color: var(--x); }
+  .icon-ttt .o { color: var(--o); }
+  .icon-pac { color: var(--pac); font-family: Consolas, "Courier New", monospace; }
+
+  .card-title { font-size: 17px; font-weight: 600; margin-bottom: 4px; }
+
+  .card-desc { color: var(--muted); font-size: 13px; }
+
+  .arrow {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 20px;
+    transition: color .15s, transform .15s;
+  }
+
+  .games a:hover .arrow { color: var(--text); transform: translateX(3px); }
+
+  footer {
+    text-align: center;
+    color: var(--muted);
+    font-size: 12px;
+    margin-top: 24px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Мини-игры</h1>
+  <p class="subtitle">Выберите игру</p>
+
+  <div class="games">
+    <a href="tictactoe.html">
+      <span class="icon icon-ttt"><span class="x">✕</span><span class="o">○</span></span>
+      <span>
+        <span class="card-title">Крестики-нолики</span><br>
+        <span class="card-desc">Против друга или компьютера, два уровня сложности</span>
+      </span>
+      <span class="arrow">→</span>
+    </a>
+
+    <a href="pacman.html">
+      <span class="icon icon-pac">▮</span>
+      <span>
+        <span class="card-title">PAC-MAN</span><br>
+        <span class="card-desc">Классика: соберите все зёрна и не попадитесь призракам</span>
+      </span>
+      <span class="arrow">→</span>
+    </a>
+  </div>
+
+  <footer>Сделано с любовью к ретро-играм</footer>
+</div>
+</body>
+</html>
