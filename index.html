@@ -3,18 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0f1420">
 <title>Мини-игры</title>
 <style>
   :root {
     --bg: #0f1420;
-    --panel: #1a2233;
-    --card: #232e45;
-    --card-hover: #2c3a57;
     --line: #3a4a6e;
-    --x: #4fc3f7;
-    --o: #ff8a65;
-    --pac: #ffd54f;
-    --chess: #e0b67a;
     --text: #e8eefc;
     --muted: #8fa0c0;
   }
@@ -23,134 +17,396 @@
 
   body {
     min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: radial-gradient(1200px 800px at 50% -10%, #1b2540, var(--bg));
+    background-color: var(--bg);
+    background-image: radial-gradient(1200px 800px at 50% -10%, #1b2540, transparent 70%);
     color: var(--text);
     font-family: "Segoe UI", system-ui, sans-serif;
-    padding: 20px;
+    padding: 56px 24px 32px;
+    overflow-x: hidden;
   }
 
-  .wrap {
-    width: min(94vw, 560px);
-    background: var(--panel);
+  /* фон: едва заметная сетка и цветные блики */
+  body::before, body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  body::before {
+    background-image:
+      linear-gradient(rgba(255, 255, 255, .04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, .04) 1px, transparent 1px);
+    background-size: 48px 48px;
+    -webkit-mask-image: radial-gradient(ellipse 90% 70% at 50% 0%, #000 10%, transparent 75%);
+    mask-image: radial-gradient(ellipse 90% 70% at 50% 0%, #000 10%, transparent 75%);
+  }
+
+  body::after {
+    background:
+      radial-gradient(520px 380px at 8% -6%, rgba(79, 195, 247, .18), transparent 70%),
+      radial-gradient(520px 380px at 92% -6%, rgba(255, 213, 79, .13), transparent 70%),
+      radial-gradient(820px 480px at 50% 112%, rgba(124, 140, 255, .16), transparent 70%);
+  }
+
+  .page {
+    position: relative;
+    z-index: 1;
+    width: min(1080px, 100%);
+    margin: 0 auto;
+  }
+
+  .hero {
+    text-align: center;
+    margin-bottom: 44px;
+  }
+
+  .kicker {
+    display: inline-block;
+    padding: 7px 14px;
     border: 1px solid var(--line);
-    border-radius: 18px;
-    padding: 28px;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, .45);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .04);
+    color: var(--muted);
+    font-size: 13px;
+    letter-spacing: .3px;
   }
 
   h1 {
-    text-align: center;
-    font-size: 28px;
-    letter-spacing: .5px;
-    margin-bottom: 6px;
+    margin-top: 16px;
+    font-size: clamp(44px, 8vw, 72px);
+    font-weight: 800;
+    letter-spacing: -1.5px;
+    line-height: 1.05;
+    color: var(--text);
   }
 
-  .subtitle {
-    text-align: center;
+  @supports ((-webkit-background-clip: text) or (background-clip: text)) {
+    h1 {
+      background: linear-gradient(180deg, #ffffff 0%, #c9d6f5 55%, #8fa0c0 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+  }
+
+  .sub {
+    max-width: 540px;
+    margin: 14px auto 0;
     color: var(--muted);
-    font-size: 14px;
-    margin-bottom: 24px;
+    font-size: 17px;
+    line-height: 1.5;
   }
 
   .games {
     display: grid;
-    gap: 14px;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 22px;
   }
 
-  .games a {
+  .card {
+    --accent: #4fc3f7;
+    --ink: #06202d;
+    --glow: rgba(79, 195, 247, .24);
+    position: relative;
     display: flex;
-    align-items: center;
-    gap: 16px;
-    padding: 18px 20px;
-    background: var(--card);
+    flex-direction: column;
+    padding: 18px;
     border: 1px solid var(--line);
-    border-radius: 14px;
-    text-decoration: none;
+    border-radius: 22px;
+    background: linear-gradient(180deg, #202a42 0%, #161e31 100%);
     color: var(--text);
-    transition: background .15s, transform .15s;
+    text-decoration: none;
+    overflow: hidden;
+    isolation: isolate;
+    transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease;
   }
 
-  .games a:hover {
-    background: var(--card-hover);
-    transform: translateY(-2px);
+  .card.pac { --accent: #ffd54f; --ink: #2a1f00; --glow: rgba(255, 213, 79, .2); }
+  .card.chess { --accent: #e0b67a; --ink: #2a1c08; --glow: rgba(224, 182, 122, .2); }
+
+  .card > * { position: relative; z-index: 1; }
+
+  /* блик, следящий за курсором */
+  .card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, .09), transparent 65%);
+    opacity: 0;
+    transition: opacity .3s ease;
+    pointer-events: none;
   }
 
-  .icon {
-    width: 52px;
-    height: 52px;
-    flex: none;
+  .card:hover, .card:focus-visible {
+    transform: translateY(-6px);
+    border-color: var(--accent);
+    box-shadow: 0 24px 44px -18px rgba(0, 0, 0, .75), 0 0 36px -6px var(--glow);
+  }
+
+  .card:hover::after, .card:focus-visible::after { opacity: 1; }
+
+  .card:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+
+  .art {
     display: grid;
     place-items: center;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, .05);
-    font-size: 26px;
-    font-weight: bold;
+    aspect-ratio: 1;
+    margin-bottom: 18px;
+    border-radius: 16px;
+    background:
+      radial-gradient(circle at 50% 62%, var(--glow), transparent 70%),
+      rgba(8, 12, 22, .35);
   }
 
-  .icon-ttt .x { color: var(--x); }
-  .icon-ttt .o { color: var(--o); }
-  .icon-pac { color: var(--pac); font-family: Consolas, "Courier New", monospace; }
-  .icon-chess { color: var(--chess); }
+  .art svg {
+    width: 86%;
+    height: 86%;
+    overflow: visible;
+    filter: drop-shadow(0 12px 14px rgba(0, 0, 0, .45));
+    transition: transform .35s cubic-bezier(.2, .8, .2, 1);
+  }
 
-  .card-title { font-size: 17px; font-weight: 600; margin-bottom: 4px; }
+  .card:hover .art svg, .card:focus-visible .art svg { transform: translateY(-4px) scale(1.05); }
 
-  .card-desc { color: var(--muted); font-size: 13px; }
+  .card h2 { font-size: 22px; font-weight: 700; letter-spacing: .2px; }
 
-  .arrow {
-    margin-left: auto;
+  .desc {
+    flex: 1;
+    margin-top: 6px;
     color: var(--muted);
-    font-size: 20px;
-    transition: color .15s, transform .15s;
+    font-size: 14.5px;
+    line-height: 1.45;
   }
 
-  .games a:hover .arrow { color: var(--text); transform: translateX(3px); }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 14px;
+  }
 
-  footer {
-    text-align: center;
+  .tag {
+    padding: 4px 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .03);
     color: var(--muted);
     font-size: 12px;
-    margin-top: 24px;
+    white-space: nowrap;
   }
+
+  .cta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 16px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: var(--accent);
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 700;
+    transition: filter .2s ease;
+  }
+
+  .card:hover .cta, .card:focus-visible .cta { filter: brightness(1.08); }
+
+  .cta .arrow { transition: transform .25s ease; }
+  .card:hover .cta .arrow, .card:focus-visible .cta .arrow { transform: translateX(4px); }
+
+  footer {
+    margin-top: 44px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(18px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .hero, .card, footer { animation: rise .55s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .card:nth-child(1) { animation-delay: .08s; }
+  .card:nth-child(2) { animation-delay: .16s; }
+  .card:nth-child(3) { animation-delay: .24s; }
+  footer { animation-delay: .32s; }
+
+  /* планшет и телефон: карточки в одну колонку, картинка слева */
+  @media (max-width: 899px) {
+    body { padding: 36px 16px 24px; }
+    .games { grid-template-columns: 1fr; max-width: 560px; margin: 0 auto; gap: 16px; }
+    .card { display: grid; grid-template-columns: 40% 1fr; column-gap: 16px; align-items: center; padding: 14px; }
+    .art { grid-row: 1 / span 4; margin-bottom: 0; }
+    .tags { margin-top: 10px; }
+    .cta { margin-top: 12px; }
+  }
+
+  @media (max-width: 430px) {
+    .card { grid-template-columns: 1fr; }
+    .art { grid-row: auto; margin-bottom: 12px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+
+  /* конь для иконки шахмат (та же отрисовка, что и в chess.html) */
+  .pc.w { --pc-fill: #f6f2e8; --pc-line: #3b2a1a; --pc-detail: rgba(59, 42, 26, .55); }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <h1>Мини-игры</h1>
-  <p class="subtitle">Выберите игру</p>
+<!-- Спрайт коня для иконки шахмат -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+<defs>
+  <linearGradient id="pcShade" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#fff" stop-opacity=".6"/>
+    <stop offset=".48" stop-color="#fff" stop-opacity="0"/>
+    <stop offset=".52" stop-color="#000" stop-opacity="0"/>
+    <stop offset="1" stop-color="#000" stop-opacity=".36"/>
+  </linearGradient>
+  <g id="shape-n">
+    <path d="M13.5 34C14 30.5 16 28.5 16.8 25.8C17.5 23.6 16.8 22.2 15.4 21.2C13.4 19.9 11.6 18.9 10.6 17.3C9.6 15.8 9.8 14.3 10.8 13.2C11.8 12 13.6 11.2 15.6 10.2C17.6 9.2 19.4 8.4 20.4 7.4L21.6 3.8L23.4 7.2L26.4 4.4L26.8 8.2C30 11.4 32.4 16.4 33.4 22C34.2 26.4 34.6 30.4 35 34Z"/>
+    <rect x="8" y="32.5" width="29" height="6.5" rx="2"/>
+  </g>
+  <g id="pc-n">
+    <use href="#shape-n" fill="none" stroke="var(--pc-line)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+    <use href="#shape-n" fill="var(--pc-fill)"/>
+    <use href="#shape-n" fill="url(#pcShade)"/>
+    <path fill="none" stroke="var(--pc-detail)" stroke-width="1.1" stroke-linecap="round" d="M10.7 16.7C12.2 17.6 13.4 18.5 14.6 19.5M27.6 11.4C28.6 13.6 29.6 16.2 30.2 18.8C30.7 20.6 31.1 22.6 31.4 24.6M31.9 23.4C32.5 26 32.9 28.6 33.1 31"/>
+    <circle cx="17.2" cy="13.4" r="1" fill="var(--pc-detail)"/>
+    <circle cx="11.3" cy="15.6" r=".65" fill="var(--pc-detail)"/>
+  </g>
+</defs>
+</svg>
 
-  <div class="games">
-    <a href="tictactoe.html">
-      <span class="icon icon-ttt"><span class="x">✕</span><span class="o">○</span></span>
-      <span>
-        <span class="card-title">Крестики-нолики</span><br>
-        <span class="card-desc">Против друга или компьютера, два уровня сложности</span>
-      </span>
-      <span class="arrow">→</span>
+<main class="page">
+  <header class="hero">
+    <span class="kicker">3 игры · без установки · работает офлайн</span>
+    <h1>Мини-игры</h1>
+    <p class="sub">Классика на чистом HTML — выберите игру и играйте прямо в браузере</p>
+  </header>
+
+  <section class="games">
+    <a class="card ttt" href="tictactoe.html">
+      <div class="art">
+        <svg viewBox="0 0 96 96" aria-hidden="true">
+          <defs>
+            <linearGradient id="gx" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#a6e3ff"/>
+              <stop offset="1" stop-color="#2196d9"/>
+            </linearGradient>
+            <linearGradient id="go" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#ffc2ae"/>
+              <stop offset="1" stop-color="#ef6a3d"/>
+            </linearGradient>
+          </defs>
+          <rect x="8" y="8" width="80" height="80" rx="14" fill="#121a2b" stroke="#3a4a6e" stroke-width="1.5"/>
+          <path d="M38 18V78M58 18V78M18 38H78M18 58H78" stroke="#3a4a6e" stroke-width="2.6" stroke-linecap="round"/>
+          <line x1="28" y1="28" x2="68" y2="68" stroke="#ffd54f" stroke-width="16" stroke-linecap="round" opacity=".14"/>
+          <g fill="none" stroke-linecap="round">
+            <g stroke="url(#gx)" stroke-width="5.8">
+              <path d="M20.6 20.6L35.4 35.4M35.4 20.6L20.6 35.4"/>
+              <path d="M40.6 40.6L55.4 55.4M55.4 40.6L40.6 55.4"/>
+              <path d="M60.6 60.6L75.4 75.4M75.4 60.6L60.6 75.4"/>
+            </g>
+            <g stroke="#e9f8ff" stroke-width="1.5" opacity=".6" stroke-dasharray="9 12">
+              <path d="M20.6 20.6L35.4 35.4M35.4 20.6L20.6 35.4"/>
+              <path d="M40.6 40.6L55.4 55.4M55.4 40.6L40.6 55.4"/>
+              <path d="M60.6 60.6L75.4 75.4M75.4 60.6L60.6 75.4"/>
+            </g>
+            <g stroke="url(#go)" stroke-width="5.6">
+              <circle cx="48" cy="28" r="7.6"/>
+              <circle cx="28" cy="48" r="7.6"/>
+            </g>
+            <g stroke="#fff" stroke-width="1.5" opacity=".55" stroke-dasharray="11 36.7">
+              <circle cx="48" cy="28" r="7.6" transform="rotate(-150 48 28)"/>
+              <circle cx="28" cy="48" r="7.6" transform="rotate(-150 28 48)"/>
+            </g>
+          </g>
+        </svg>
+      </div>
+      <h2>Крестики-нолики</h2>
+      <p class="desc">Против друга или компьютера, два уровня сложности</p>
+      <div class="tags"><span class="tag">2 игрока</span><span class="tag">Против ПК</span><span class="tag">Простой / Сложный</span></div>
+      <span class="cta"><span>Играть</span><span class="arrow">→</span></span>
     </a>
 
-    <a href="pacman.html">
-      <span class="icon icon-pac">▮</span>
-      <span>
-        <span class="card-title">PAC-MAN</span><br>
-        <span class="card-desc">Классика: соберите все зёрна и не попадитесь призракам</span>
-      </span>
-      <span class="arrow">→</span>
+    <a class="card pac" href="pacman.html">
+      <div class="art">
+        <svg viewBox="0 0 96 72" aria-hidden="true">
+          <defs>
+            <radialGradient id="gpac" cx=".38" cy=".3" r=".85">
+              <stop offset="0" stop-color="#fff4b0"/>
+              <stop offset=".55" stop-color="#ffd54f"/>
+              <stop offset="1" stop-color="#efa500"/>
+            </radialGradient>
+            <linearGradient id="ggh" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#ff8080"/>
+              <stop offset="1" stop-color="#c81e3a"/>
+            </linearGradient>
+          </defs>
+          <path d="M4 7H92M4 65H92" stroke="#4d7cff" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+          <path d="M26 38L45.9 26.5A23 23 0 1 0 45.9 49.5Z" fill="url(#gpac)" stroke="#b47a00" stroke-width="1" stroke-linejoin="round"/>
+          <circle cx="32.5" cy="24.5" r="2.6" fill="#151a26"/>
+          <circle cx="51.5" cy="38" r="2.4" fill="#ffd9c7"/>
+          <circle cx="57.5" cy="38" r="2.4" fill="#ffd9c7"/>
+          <path d="M61 58V31A13 13 0 0 1 87 31V58L82.7 53.8L78.3 58L74 53.8L69.7 58L65.3 53.8Z" fill="url(#ggh)" stroke="#8c1024" stroke-width="1" stroke-linejoin="round"/>
+          <ellipse cx="69.7" cy="32" rx="3.5" ry="4.3" fill="#fff"/>
+          <ellipse cx="78.3" cy="32" rx="3.5" ry="4.3" fill="#fff"/>
+          <circle cx="68.5" cy="32.6" r="1.9" fill="#1f2fd6"/>
+          <circle cx="77.1" cy="32.6" r="1.9" fill="#1f2fd6"/>
+        </svg>
+      </div>
+      <h2>PAC-MAN</h2>
+      <p class="desc">Классика: соберите все зёрна и не попадитесь призракам</p>
+      <div class="tags"><span class="tag">1 игрок</span><span class="tag">Стрелки / WASD</span><span class="tag">Свайпы</span></div>
+      <span class="cta"><span>Играть</span><span class="arrow">→</span></span>
     </a>
 
-    <a href="chess.html">
-      <span class="icon icon-chess">♞</span>
-      <span>
-        <span class="card-title">Шахматы</span><br>
-        <span class="card-desc">Против друга или компьютера, три уровня сложности</span>
-      </span>
-      <span class="arrow">→</span>
+    <a class="card chess" href="chess.html">
+      <div class="art">
+        <svg viewBox="0 0 96 96" aria-hidden="true">
+          <defs>
+            <pattern id="chk" x="8" y="8" width="24" height="24" patternUnits="userSpaceOnUse">
+              <rect width="24" height="24" fill="#a5713f"/>
+              <rect width="12" height="12" fill="#e8caa0"/>
+              <rect x="12" y="12" width="12" height="12" fill="#e8caa0"/>
+            </pattern>
+          </defs>
+          <rect x="8" y="8" width="80" height="80" rx="14" fill="url(#chk)" stroke="#5a3620" stroke-width="2.5"/>
+          <g transform="translate(14 9) scale(1.55)" style="filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, .45))">
+            <use href="#pc-n" class="pc w"/>
+          </g>
+        </svg>
+      </div>
+      <h2>Шахматы</h2>
+      <p class="desc">Против друга или компьютера, три уровня сложности</p>
+      <div class="tags"><span class="tag">2 игрока</span><span class="tag">Против ПК</span><span class="tag">3 уровня</span></div>
+      <span class="cta"><span>Играть</span><span class="arrow">→</span></span>
     </a>
-  </div>
+  </section>
 
   <footer>Сделано с любовью к ретро-играм</footer>
-</div>
+</main>
+
+<script>
+(() => {
+'use strict';
+
+// блик на карточке следует за курсором (только для мыши)
+if (matchMedia('(pointer: fine)').matches) {
+  document.querySelectorAll('.card').forEach(card => {
+    card.addEventListener('pointermove', e => {
+      const r = card.getBoundingClientRect();
+      card.style.setProperty('--mx', e.clientX - r.left + 'px');
+      card.style.setProperty('--my', e.clientY - r.top + 'px');
+    });
+  });
+}
+})();
+</script>
 </body>
 </html>
