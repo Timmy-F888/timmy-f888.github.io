@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>PAC-MAN</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: #000;
+    overflow: hidden;
+    touch-action: none;
+  }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: Consolas, "Courier New", monospace;
+  }
+  canvas {
+    max-width: 96vw;
+    max-height: 96vh;
+    outline: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="game" width="448" height="552" tabindex="0"></canvas>
+<script>
+"use strict";
+
+// ============================== КОНСТАНТЫ ==============================
+const T = 16, COLS = 28, ROWS = 31;
+const W = COLS * T, H = ROWS * T;
+const OFF_TOP = 26, OFF_BOT = 30;
+const CW = W, CH = OFF_TOP + H + OFF_BOT;
+
+const DIR = { UP: 0, LEFT: 1, DOWN: 2, RIGHT: 3, NONE: 4 };
+const DX = [0, -1, 0, 1, 0];
+const DY = [-1, 0, 1, 0, 0];
+const OPP = [2, 3, 0, 1, 4];
+
+// Лабиринт: # стена, . зерно, o energizer, = дверь дома, пробел — путь
+const MAP = [
+  "############################",
+  "#............##............#",
+  "#.####.#####.##.#####.####.#",
+  "#o####.#####.##.#####.####o#",
+  "#.####.#####.##.#####.####.#",
+  "#..........................#",
+  "#.####.##.########.##.####.#",
+  "#.####.##.########.##.####.#",
+  "#......##....##....##......#",
+  "######.##### ## #####.######",
+  "     #.##### ## #####.#     ",
+  "     #.##          ##.#     ",
+  "     #.## ###==### ##.#     ",
+  "######.## #      # ##.######",
+  "      .   #      #   .      ",
+  "######.## #      # ##.######",
+  "     #.## ######## ##.#     ",
+  "     #.##          ##.#     ",
+  "     #.## ######## ##.#     ",
+  "######.## ######## ##.######",
+  "#............##............#",
+  "#.####.#####.##.#####.####.#",
+  "#.####.#####.##.#####.####.#",
+  "#o..##.......  .......##..o#",
+  "###.##.##.########.##.##.###",
+  "###.##.##.########.##.##.###",
+  "#......##....##....##......#",
+  "#.##########.##.##########.#",
+  "#.##########.##.##########.#",
+  "#..........................#",
+  "############################"
+];
+
+const SCHEDULE = [[7,'scatter'],[20,'chase'],[7,'scatter'],[20,'chase'],[5,'scatter'],[20,'chase'],[5,'scatter'],[1e9,'chase']];
+const FRUITS  = ['🍒','🍓','🍊','🍎','🍈','🍇','🔔','🔑'];
+const FRUIT_PTS = [100, 300, 500, 700, 1000, 2000, 3000, 5000];
+
+const mod = (n, m) => ((n % m) + m) % m;
+
+// ============================== СОСТОЯНИЕ ==============================
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+let state = 'menu';          // menu | ready | play | dying | levelclear | over
+let stateT = 0;              // таймер состояния
+let paused = false;
+let score = 0, lives = 3, level = 1;
+let hiScore = 0;
+try { hiScore = +localStorage.getItem('pacman_hi') || 0; } catch (e) {}
+
+let pellets, pelletCount, dotsEaten;
+let globalMode = 'scatter', schedIdx = 0, schedT = 0;
+let frightT = 0, ghostChain = 0, houseT = 0;
+let fruit = null, fruitShown = [false, false];
+let popups = [];             // всплывающие очки
+let wallBlue = null, wallWhite = null;   // предрендер лабиринта
+
+const BASE = 9.5 * T;        // базовая скорость, px/с
+
+// ============================== АКТЁРЫ ==============================
+const pac = { x: 0, y: 0, dir: DIR.LEFT, nextDir: DIR.LEFT, moving: false, animT: 0, deadT: 0 };
+
+function makeGhost(name, color, scatter, hx, relDots, relTime) {
+  return { name, color, scatter, hx, relDots, relTime,
+           x: 0, y: 0, dir: DIR.LEFT, vy: 0, mode: 'house' };
+}
+const ghosts = [
+  makeGhost('blinky', '#ff2121', { c: 25, r: 0 },  13.5 * T, 0,   0),
+  makeGhost('pinky',  '#ffb8ff', { c: 2,  r: 0 },  13.5 * T, 0,   1.5),
+  makeGhost('inky',   '#00ffff', { c: 27, r: 30 }, 11.5 * T, 30,  5),
+  makeGhost('clyde',  '#ffb851', { c: 0,  r: 30 }, 15.5 * T, 60,  9)
+];
+
+function resetActors() {
+  pac.x = 13.5 * T; pac.y = 23.5 * T;
+  pac.dir = DIR.LEFT; pac.nextDir = DIR.LEFT; pac.moving = false; pac.animT = 0;
+  ghosts.forEach((g, i) => {
+    g.x = g.hx; g.y = i === 0 ? 11.5 * T : 14.5 * T;   // Блинки сразу над домом
+    g.vy = (i % 2 ? 1 : -1) * 30;
+    g.mode = i === 0 ? 'out' : 'house';
+    g.dir = i === 0 ? DIR.LEFT : DIR.UP;
+  });
+  houseT = 0;
+}
+
+function loadLevel() {
+  pellets = new Uint8Array(COLS * ROWS);
+  pelletCount = 0;
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const ch = MAP[r][c];
+    if (ch === '.') { pellets[r * COLS + c] = 1; pelletCount++; }
+    if (ch === 'o') { pellets[r * COLS + c] = 2; pelletCount++; }
+  }
+  dotsEaten = 0;
+  fruitShown = [false, false];
+  resetWave();
+}
+
+function resetWave() {          // новая волна: после смерти или уровня
+  resetActors();
+  globalMode = 'scatter'; schedIdx = 0; schedT = 0;
+  frightT = 0; ghostChain = 0;
+  fruit = null;
+}
+
+function startGame() {
+  score = 0; lives = 3; level = 1;
+  loadLevel();
+  state = 'ready'; stateT = 0;
+}
+
+// ============================== ДВИЖЕНИЕ ==============================
+function canMove(col, row, dir) {
+  const nc = col + DX[dir], nr = row + DY[dir];
+  if (nr === 14 && (nc < 0 || nc >= COLS)) return true;   // туннель
+  if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) return false;
+  const ch = MAP[nr][nc];
+  return ch !== '#' && ch !== '=';
+}
+
+// движение к центрам клеток; onCenter решает повороты, false = стоп
+function stepActor(a, dist, onCenter) {
+  let rem = dist, guard = 0;
+  while (rem > 0.001 && guard++ < 6) {
+    const tx = Math.floor(a.x / T), ty = Math.floor(a.y / T);
+    const cx = (tx + 0.5) * T, cy = (ty + 0.5) * T;
+    const atC = Math.abs(a.x - cx) < 0.01 && Math.abs(a.y - cy) < 0.01;
+    if (atC && onCenter(a) === false) return;
+
+    let nx, ny;
+    if (a.dir === DIR.LEFT || a.dir === DIR.RIGHT) {
+      ny = cy;
+      nx = atC ? cx + DX[a.dir] * T
+               : (DX[a.dir] < 0 ? (a.x > cx ? cx : cx - T) : (a.x < cx ? cx : cx + T));
+    } else {
+      nx = cx;
+      ny = atC ? cy + DY[a.dir] * T
+               : (DY[a.dir] < 0 ? (a.y > cy ? cy : cy - T) : (a.y < cy ? cy : cy + T));
+    }
+    const step = Math.min(rem, Math.abs(nx - a.x) + Math.abs(ny - a.y));
+    a.x += DX[a.dir] * step; a.y += DY[a.dir] * step;
+    rem -= step;
+    if (Math.abs(a.x - nx) < 0.01 && Math.abs(a.y - ny) < 0.01) { a.x = nx; a.y = ny; }
+    if (a.x < -T / 2) a.x += W; else if (a.x > W + T / 2) a.x -= W;
+  }
+}
+
+function pacCenter() {
+  const col = mod(Math.floor(pac.x / T), COLS), row = Math.floor(pac.y / T);
+  if (pac.nextDir !== pac.dir && canMove(col, row, pac.nextDir)) pac.dir = pac.nextDir;
+  if (!canMove(col, row, pac.dir)) { pac.moving = false; return false; }
+  return true;
+}
+
+function ghostTarget(g) {
+  if (g.mode === 'eyes') return { c: 13, r: 11 };
+  const pc = mod(Math.floor(pac.x / T), COLS), pr = Math.floor(pac.y / T);
+  if (globalMode === 'scatter') return g.scatter;
+  switch (g.name) {
+    case 'blinky': return { c: pc, r: pr };
+    case 'pinky':  return { c: pc + DX[pac.dir] * 4, r: pr + DY[pac.dir] * 4 };
+    case 'inky': {
+      const b = ghosts[0];
+      const bc = mod(Math.floor(b.x / T), COLS), br = Math.floor(b.y / T);
+      const tc = pc + DX[pac.dir] * 2, tr = pr + DY[pac.dir] * 2;
+      return { c: tc * 2 - bc, r: tr * 2 - br };
+    }
+    case 'clyde': {
+      const gc = mod(Math.floor(g.x / T), COLS), gr = Math.floor(g.y / T);
+      return ((gc - pc) ** 2 + (gr - pr) ** 2 > 64) ? { c: pc, r: pr } : g.scatter;
+    }
+  }
+}
+
+function ghostCenter(g) {
+  const col = mod(Math.floor(g.x / T), COLS), row = Math.floor(g.y / T);
+  if (g.mode === 'eyes' && col === 13 && row === 11) { g.mode = 'entering'; return false; }
+  const options = [];
+  for (const d of [DIR.UP, DIR.LEFT, DIR.DOWN, DIR.RIGHT]) {
+    if (d === OPP[g.dir]) continue;
+    if (canMove(col, row, d)) options.push(d);
+  }
+  if (!options.length) { g.dir = OPP[g.dir]; return true; }
+  if (frightT > 0 && g.mode === 'out') {
+    g.dir = options[(Math.random() * options.length) | 0];
+    return true;
+  }
+  const t = ghostTarget(g);
+  let best = options[0], bestD = Infinity;
+  for (const d of options) {
+    const nc = mod(col + DX[d], COLS), nr = row + DY[d];
+    const dd = (nc - t.c) ** 2 + (nr - t.r) ** 2;
+    if (dd < bestD) { bestD = dd; best = d; }
+  }
+  g.dir = best;
+  return true;
+}
+
+function ghostSpeed(g) {
+  const col = mod(Math.floor(g.x / T), COLS), row = Math.floor(g.y / T);
+  const mul = Math.min(1.18, 1 + (level - 1) * 0.06);
+  if (g.mode === 'eyes') return BASE * 1.7;
+  if (row === 14 && (col < 6 || col > 21)) return BASE * 0.45 * mul;   // туннель
+  if (frightT > 0 && g.mode === 'out') return BASE * 0.55 * mul;
+  return BASE * 0.78 * mul;
+}
+
+function updateGhosts(dt) {
+  for (const g of ghosts) {
+    switch (g.mode) {
+      case 'house':
+        g.y += g.vy * dt;
+        if (g.y > 14.5 * T + 8) { g.y = 14.5 * T + 8; g.vy = -Math.abs(g.vy); }
+        if (g.y < 14.5 * T - 8) { g.y = 14.5 * T - 8; g.vy = Math.abs(g.vy); }
+        g.dir = g.vy < 0 ? DIR.UP : DIR.DOWN;
+        if (dotsEaten >= g.relDots || houseT >= g.relTime) g.mode = 'leaving';
+        break;
+      case 'leaving': {
+        const sp = 42;
+        if (Math.abs(g.x - 13.5 * T) > 1) {
+          g.dir = g.x < 13.5 * T ? DIR.RIGHT : DIR.LEFT;
+          g.x += Math.sign(13.5 * T - g.x) * Math.min(sp * dt, Math.abs(13.5 * T - g.x));
+        } else {
+          g.x = 13.5 * T; g.dir = DIR.UP;
+          g.y -= sp * dt;
+          if (g.y <= 11.5 * T) {
+            g.y = 11.5 * T; g.mode = 'out';
+            g.dir = Math.random() < 0.5 ? DIR.LEFT : DIR.RIGHT;
+          }
+        }
+        break;
+      }
+      case 'entering': {
+        g.dir = DIR.DOWN;
+        g.y += 140 * dt;
+        if (g.y >= 14.5 * T) { g.y = 14.5 * T; g.mode = 'leaving'; }
+        break;
+      }
+      case 'out':
+        stepActor(g, ghostSpeed(g) * dt, ghostCenter);
+        break;
+    }
+  }
+}
+
+// ============================== ИГРОВАЯ ЛОГИКА ==============================
+function addPopup(x, y, text) { popups.push({ x, y, text, t: 1 }); }
+
+function addScore(n) {
+  score += n;
+  if (score > hiScore) { hiScore = score; try { localStorage.setItem('pacman_hi', hiScore); } catch (e) {} }
+}
+
+function eatAt() {
+  const col = mod(Math.floor(pac.x / T), COLS), row = Math.floor(pac.y / T);
+  const idx = row * COLS + col, p = pellets[idx];
+  if (!p) return;
+  pellets[idx] = 0; pelletCount--; dotsEaten++;
+  if (p === 1) addScore(10);
+  else {
+    addScore(50);
+    frightT = Math.max(2, 7 - (level - 1));
+    ghostChain = 0;
+    for (const g of ghosts) if (g.mode === 'out') g.dir = OPP[g.dir];
+  }
+  if (!fruitShown[0] && dotsEaten >= 70)  { fruitShown[0] = true; fruit = { t: 9 }; }
+  if (!fruitShown[1] && dotsEaten >= 170) { fruitShown[1] = true; fruit = { t: 9 }; }
+  if (pelletCount === 0) { state = 'levelclear'; stateT = 0; }
+}
+
+function pacDie() {
+  state = 'dying'; stateT = 0; pac.deadT = 0;
+}
+
+function updateSchedule(dt) {
+  if (frightT > 0) return;
+  schedT += dt;
+  if (schedT >= SCHEDULE[schedIdx][0] && schedIdx < SCHEDULE.length - 1) {
+    schedT = 0; schedIdx++;
+    globalMode = SCHEDULE[schedIdx][1];
+    for (const g of ghosts) if (g.mode === 'out') g.dir = OPP[g.dir];
+  }
+}
+
+function update(dt) {
+  popups = popups.filter(p => (p.t -= dt) > 0);
+  stateT += dt;
+
+  if (state === 'menu' || state === 'over') return;
+
+  if (state === 'ready') {
+    if (stateT >= 1.5) { state = 'play'; stateT = 0; }
+    return;
+  }
+
+  if (state === 'dying') {
+    pac.deadT += dt;
+    if (pac.deadT >= 1.6) {
+      lives--;
+      if (lives < 0) { state = 'over'; stateT = 0; }
+      else { resetWave(); state = 'ready'; stateT = 0; }
+    }
+    return;
+  }
+
+  if (state === 'levelclear') {
+    if (stateT >= 2.6) {
+      level++;
+      loadLevel();
+      state = 'ready'; stateT = 0;
+    }
+    return;
+  }
+
+  // ===== play =====
+  if (paused) return;
+
+  houseT += dt;
+  if (frightT > 0) frightT = Math.max(0, frightT - dt);
+  updateSchedule(dt);
+  if (fruit) { fruit.t -= dt; if (fruit.t <= 0) fruit = null; }
+
+  // пакман
+  pac.animT += dt;
+  const spd = BASE * (frightT > 0 ? 0.9 : 0.8) * Math.min(1.18, 1 + (level - 1) * 0.06);
+  if (!pac.moving) {
+    const col = mod(Math.floor(pac.x / T), COLS), row = Math.floor(pac.y / T);
+    if (canMove(col, row, pac.nextDir)) { pac.dir = pac.nextDir; pac.moving = true; }
+    else if (canMove(col, row, pac.dir)) pac.moving = true;
+  }
+  if (pac.moving) stepActor(pac, spd * dt, pacCenter);
+  eatAt();
+
+  updateGhosts(dt);
+
+  // столкновения
+  for (const g of ghosts) {
+    if (g.mode !== 'out' && g.mode !== 'leaving') continue;
+    if (Math.abs(g.x - pac.x) < T * 0.6 && Math.abs(g.y - pac.y) < T * 0.6) {
+      if (frightT > 0 && g.mode === 'out') {
+        ghostChain++;
+        const pts = 200 * 2 ** (ghostChain - 1);
+        addScore(pts);
+        addPopup(g.x, g.y, String(pts));
+        g.mode = 'eyes';
+      } else if (frightT <= 0 || g.mode === 'leaving') {
+        if (frightT <= 0) { pacDie(); return; }
+      }
+    }
+  }
+
+  // фрукт
+  if (fruit && Math.abs(pac.x - 13.5 * T) < 10 && Math.abs(pac.y - 17.5 * T) < 10) {
+    const pts = FRUIT_PTS[Math.min(level - 1, FRUIT_PTS.length - 1)];
+    addScore(pts);
+    addPopup(13.5 * T, 17.5 * T, String(pts));
+    fruit = null;
+  }
+}
+
+// ============================== РЕНДЕР ==============================
+function buildMaze(color) {
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  c.strokeStyle = color; c.lineWidth = 2;
+  c.shadowColor = color; c.shadowBlur = 5;
+  for (let r = 0; r < ROWS; r++) for (let col = 0; col < COLS; col++) {
+    if (MAP[r][col] !== '#') continue;
+    const x = col * T, y = r * T;
+    c.beginPath();
+    if (r === 0        || MAP[r - 1][col] !== '#') { c.moveTo(x, y + 3);          c.lineTo(x + T, y + 3); }
+    if (r === ROWS - 1 || MAP[r + 1][col] !== '#') { c.moveTo(x, y + T - 3);      c.lineTo(x + T, y + T - 3); }
+    if (col === 0      || MAP[r][col - 1] !== '#') { c.moveTo(x + 3, y);          c.lineTo(x + 3, y + T); }
+    if (col === COLS-1 || MAP[r][col + 1] !== '#') { c.moveTo(x + T - 3, y);      c.lineTo(x + T - 3, y + T); }
+    c.stroke();
+  }
+  // дверь дома призраков
+  c.strokeStyle = '#ffb8ff'; c.shadowColor = '#ffb8ff';
+  c.beginPath();
+  c.moveTo(13 * T, 12.5 * T); c.lineTo(15 * T, 12.5 * T);
+  c.stroke();
+  return cv;
+}
+
+function drawPac(px, py, dir, mouth, r, color = '#ffe600') {
+  const base = [ -Math.PI / 2, Math.PI, Math.PI / 2, 0, Math.PI / 2 ][dir];
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(px, py);
+  ctx.arc(px, py, r, base + mouth, base - mouth);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawGhost(g) {
+  const px = g.x, py = g.y + OFF_TOP, r = 7.5;
+  const isEyes = g.mode === 'eyes' || g.mode === 'entering';
+  const fright = frightT > 0 && !isEyes;
+  const flash = fright && frightT < 2 && (Math.floor(performance.now() / 180) % 2 === 0);
+
+  if (!isEyes) {
+    ctx.fillStyle = flash ? '#f8f8ff' : fright ? '#2121de' : g.color;
+    ctx.beginPath();
+    ctx.arc(px, py - 1, r, Math.PI, 0);
+    const bot = py + r - 2, wob = Math.floor(performance.now() / 90) % 2;
+    ctx.lineTo(px + r, bot);
+    const n = 3, wv = (2 * r) / n;
+    for (let i = 0; i < n; i++) {
+      const x1 = px + r - wv * (i + 0.5), x2 = px + r - wv * (i + 1);
+      ctx.lineTo(x1, bot - (wob ? 0 : 3));
+      ctx.lineTo(x2, bot);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  if (fright && !isEyes) {
+    ctx.fillStyle = flash ? '#ff2121' : '#ffb8ae';
+    ctx.fillRect(px - 4, py - 4, 2.4, 2.4);
+    ctx.fillRect(px + 1.6, py - 4, 2.4, 2.4);
+    ctx.strokeStyle = flash ? '#ff2121' : '#ffb8ae';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let i = 0; i <= 6; i++) ctx.lineTo(px - 5 + i * 10 / 6, py + 3 + (i % 2 ? 0 : -2));
+    ctx.stroke();
+  } else {
+    const ox = DX[g.dir] * 1.4, oy = DY[g.dir] * 1.4;
+    ctx.fillStyle = '#fff';
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(px + s * 3.2 + ox * 0.4, py - 2, 2.6, 3.2, 0, 0, 7);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#2121de';
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(px + s * 3.2 + ox, py - 2 + oy, 1.5, 0, 7);
+      ctx.fill();
+    }
+  }
+}
+
+function text(str, x, y, size, color, align = 'center', bold = true) {
+  ctx.fillStyle = color;
+  ctx.font = `${bold ? 'bold ' : ''}${size}px Consolas, monospace`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(str, x, y);
+}
+
+function draw() {
+  const now = performance.now();
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, CW, CH);
+
+  // лабиринт (при очистке уровня мигает)
+  let mazeImg = wallBlue;
+  if (state === 'levelclear' && Math.floor(stateT / 0.3) % 2 === 0) mazeImg = wallWhite;
+  ctx.drawImage(mazeImg, 0, OFF_TOP);
+
+  // зёрна
+  ctx.fillStyle = '#ffb8ae';
+  const blink = Math.floor(now / 250) % 2 === 0;
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const p = pellets[r * COLS + c];
+    if (!p) continue;
+    const cx = (c + 0.5) * T, cy = (r + 0.5) * T + OFF_TOP;
+    if (p === 1) ctx.fillRect(cx - 2, cy - 2, 4, 4);
+    else if (blink) { ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, 7); ctx.fill(); }
+  }
+
+  // фрукт
+  if (fruit) {
+    ctx.font = '14px serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(FRUITS[Math.min(level - 1, FRUITS.length - 1)], 13.5 * T, 17.5 * T + OFF_TOP);
+  }
+
+  // пакман
+  if (state !== 'dying' || pac.deadT < 0.4) {
+    const mouth = state === 'dying'
+      ? 0.06 + (pac.deadT / 1.6) * Math.PI * 0.98
+      : pac.moving ? 0.06 + 0.24 * Math.abs(Math.sin(pac.animT * 18)) : 0.05;
+    drawPac(pac.x, pac.y + OFF_TOP, state === 'dying' ? DIR.UP : pac.dir, mouth, 7.5);
+  }
+
+  // призраки (при смерти пакмана прячутся после 0.4с)
+  if (state !== 'dying' || pac.deadT < 0.4) for (const g of ghosts) drawGhost(g);
+
+  // всплывающие очки
+  for (const p of popups) text(p.text, p.x, p.y + OFF_TOP, 11, '#00ffff');
+
+  // ===== HUD =====
+  text('ОЧКИ', 8, OFF_TOP / 2, 12, '#fff', 'left');
+  text(String(score), 70, OFF_TOP / 2, 13, '#fff', 'left');
+  text('РЕКОРД', CW - 130, OFF_TOP / 2, 12, '#fff', 'left');
+  text(String(hiScore), CW - 8, OFF_TOP / 2, 13, '#fff', 'right');
+
+  for (let i = 0; i < Math.max(0, lives); i++)
+    drawPac(20 + i * 22, CH - OFF_BOT / 2, DIR.LEFT, 0.55, 7);
+  text('УРОВЕНЬ ' + level, CW - 8, CH - OFF_BOT / 2, 13, '#ffb8ae', 'right');
+  for (let i = 0; i < Math.min(level, 4); i++) {
+    ctx.font = '13px serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(FRUITS[Math.min(level - 1 - i, FRUITS.length - 1)], CW - 130 - i * 18, CH - OFF_BOT / 2);
+  }
+
+  // ===== оверлеи =====
+  if (state === 'menu') {
+    text('PAC-MAN', CW / 2, OFF_TOP + 5.5 * T, 40, '#ffe600');
+    text('Нажмите ENTER или кликните,', CW / 2, OFF_TOP + 17 * T, 15, '#fff');
+    text('чтобы начать игру', CW / 2, OFF_TOP + 17 * T + 22, 15, '#fff');
+    text('Стрелки / WASD — движение,  P — пауза', CW / 2, OFF_TOP + 20 * T, 12, '#8fa0c0');
+    text('Съешьте energizer — призраки синие, их можно съесть!', CW / 2, OFF_TOP + 22 * T, 12, '#8fa0c0');
+  }
+  if (state === 'ready') text('ПРИГОТОВЬСЯ!', CW / 2, 17.5 * T + OFF_TOP, 16, '#ffe600');
+  if (state === 'over') {
+    text('ИГРА ОКОНЧЕНА', CW / 2, 11 * T + OFF_TOP, 22, '#ff2121');
+    text('ENTER или клик — заново', CW / 2, 14 * T + OFF_TOP, 14, '#fff');
+  }
+  if (paused && state === 'play') text('ПАУЗА', CW / 2, 11 * T + OFF_TOP, 22, '#ffe600');
+}
+
+// ============================== ВВОД ==============================
+function pressStart() {
+  if (state === 'menu' || (state === 'over' && stateT > 0.8)) startGame();
+}
+
+const KEYMAP = {
+  ArrowUp: DIR.UP, ArrowDown: DIR.DOWN, ArrowLeft: DIR.LEFT, ArrowRight: DIR.RIGHT,
+  KeyW: DIR.UP, KeyS: DIR.DOWN, KeyA: DIR.LEFT, KeyD: DIR.RIGHT
+};
+
+addEventListener('keydown', e => {
+  if (KEYMAP[e.code] !== undefined) {
+    e.preventDefault();
+    pac.nextDir = KEYMAP[e.code];
+    if (pac.moving && pac.nextDir === OPP[pac.dir]) pac.dir = pac.nextDir;  // разворот на ходу
+    if (!pac.moving && state === 'play') pac.moving = true;
+  } else if (e.code === 'Enter' || e.code === 'Space') {
+    e.preventDefault();
+    pressStart();
+  } else if (e.code === 'KeyP' && (state === 'play' || state === 'ready')) {
+    paused = !paused;
+  }
+  canvas.focus();
+});
+
+canvas.addEventListener('pointerdown', e => {
+  pressStart();
+  canvas.focus();
+});
+
+// свайпы на мобильных
+let tS = null;
+canvas.addEventListener('touchstart', e => { tS = e.touches[0]; }, { passive: true });
+canvas.addEventListener('touchmove', e => {
+  if (!tS) return;
+  const t = e.touches[0], dx = t.clientX - tS.clientX, dy = t.clientY - tS.clientY;
+  if (Math.abs(dx) < 22 && Math.abs(dy) < 22) return;
+  pac.nextDir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? DIR.RIGHT : DIR.LEFT)
+                                            : (dy > 0 ? DIR.DOWN : DIR.UP);
+  if (pac.moving && pac.nextDir === OPP[pac.dir]) pac.dir = pac.nextDir;
+  tS = t;
+}, { passive: true });
+
+// ============================== ЗАПУСК ==============================
+wallBlue  = buildMaze('#2135e8');
+wallWhite = buildMaze('#e8e8ff');
+loadLevel();
+resetActors();
+
+let last = performance.now();
+function frame(t) {
+  const dt = Math.min(0.05, (t - last) / 1000);
+  last = t;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+canvas.focus();
+</script>
+</body>
+</html>
