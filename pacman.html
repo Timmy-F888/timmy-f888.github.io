@@ -23,10 +23,30 @@
     max-height: 96vh;
     outline: none;
   }
+
+  .back {
+    position: fixed;
+    top: 10px;
+    left: 12px;
+    z-index: 10;
+    padding: 7px 14px;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 14px;
+    font-weight: bold;
+    color: #ffd54f;
+    background: rgba(0, 0, 0, .82);
+    border: 1px solid #ffd54f;
+    border-radius: 8px;
+    text-decoration: none;
+    letter-spacing: 1px;
+  }
+
+  .back:hover { background: #ffd54f; color: #000; }
 </style>
 </head>
 <body>
 <canvas id="game" width="448" height="552" tabindex="0"></canvas>
+<a class="back" href="index.html">← В МЕНЮ</a>
 <script>
 "use strict";
 

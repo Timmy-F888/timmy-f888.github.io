@@ -234,6 +234,23 @@
     font-size: 12px;
     margin-top: 18px;
   }
+
+  .back {
+    display: block;
+    margin: 14px auto 0;
+    padding: 10px 26px;
+    text-align: center;
+    font-size: 14px;
+    color: var(--muted);
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    text-decoration: none;
+    transition: .2s;
+    width: fit-content;
+  }
+
+  .back:hover { color: var(--text); background: var(--card); }
 </style>
 </head>
 <body>
@@ -358,6 +375,8 @@
   </div>
 
   <footer>Пешка всегда превращается в ферзя</footer>
+
+  <a class="back" href="index.html">← В меню</a>
 </div>
 
 <script>
