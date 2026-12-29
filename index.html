@@ -253,8 +253,9 @@
     *, *::before, *::after { animation: none !important; transition: none !important; }
   }
 
-  /* конь для иконки шахмат (та же отрисовка, что и в chess.html) */
+  /* конь и пешка для иконки шахмат (та же отрисовка, что и в chess.html) */
   .pc.w { --pc-fill: #f6f2e8; --pc-line: #3b2a1a; --pc-detail: rgba(59, 42, 26, .55); }
+  .pc.b { --pc-fill: #4a5470; --pc-line: #0d111a; --pc-detail: rgba(255, 255, 255, .5); }
 
   /* ─── Новогоднее оформление ─── */
   .brand {
@@ -411,6 +412,18 @@
     <circle cx="17.2" cy="13.4" r="1" fill="var(--pc-detail)"/>
     <circle cx="11.3" cy="15.6" r=".65" fill="var(--pc-detail)"/>
   </g>
+  <g id="shape-p">
+    <circle cx="22.5" cy="13.2" r="5.4"/>
+    <path d="M17.2 18.2H27.8L26.6 22.8H18.4Z"/>
+    <path d="M18.8 22.4H26.2L28.7 33.2H16.3Z"/>
+    <rect x="12" y="33" width="21" height="6" rx="2"/>
+  </g>
+  <g id="pc-p">
+    <use href="#shape-p" fill="none" stroke="var(--pc-line)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+    <use href="#shape-p" fill="var(--pc-fill)"/>
+    <use href="#shape-p" fill="url(#pcShade)"/>
+    <path fill="none" stroke="var(--pc-detail)" stroke-width="1.1" stroke-linecap="round" d="M18.7 23.2H26.3"/>
+  </g>
 </defs>
 </svg>
 
@@ -435,10 +448,15 @@
               <stop offset="0" stop-color="#ffc2ae"/>
               <stop offset="1" stop-color="#ef6a3d"/>
             </linearGradient>
+            <radialGradient id="gttt" cx=".5" cy=".32" r=".9">
+              <stop offset="0" stop-color="#1d2b4a"/>
+              <stop offset="1" stop-color="#0d1526"/>
+            </radialGradient>
           </defs>
-          <rect x="8" y="8" width="80" height="80" rx="14" fill="#121a2b" stroke="#3a4a6e" stroke-width="1.5"/>
-          <path d="M38 18V78M58 18V78M18 38H78M18 58H78" stroke="#3a4a6e" stroke-width="2.6" stroke-linecap="round"/>
-          <line x1="28" y1="28" x2="68" y2="68" stroke="#ffd54f" stroke-width="16" stroke-linecap="round" opacity=".14"/>
+          <rect x="6" y="6" width="84" height="84" rx="16" fill="url(#gttt)" stroke="#3a4a6e" stroke-width="1.5"/>
+          <rect x="8.5" y="8.5" width="79" height="79" rx="13" fill="none" stroke="#56679a" stroke-width="1" opacity=".45"/>
+          <path d="M38 17V79M58 17V79M17 38H79M17 58H79" stroke="#4d629c" stroke-width="5" stroke-linecap="round" opacity=".16"/>
+          <path d="M38 17V79M58 17V79M17 38H79M17 58H79" stroke="#3a4a6e" stroke-width="2.6" stroke-linecap="round"/>
           <g fill="none" stroke-linecap="round">
             <g stroke="url(#gx)" stroke-width="5.8">
               <path d="M20.6 20.6L35.4 35.4M35.4 20.6L20.6 35.4"/>
@@ -459,6 +477,10 @@
               <circle cx="28" cy="48" r="7.6" transform="rotate(-150 28 48)"/>
             </g>
           </g>
+          <line x1="21" y1="21" x2="75" y2="75" stroke="#ffd54f" stroke-width="11" stroke-linecap="round" opacity=".2"/>
+          <line x1="21" y1="21" x2="75" y2="75" stroke="#ffd54f" stroke-width="5" stroke-linecap="round" opacity=".95"/>
+          <circle cx="21" cy="21" r="2.6" fill="#fff" opacity=".85"/>
+          <circle cx="75" cy="75" r="2.6" fill="#fff" opacity=".85"/>
         </svg>
       </div>
       <h2>Крестики-нолики</h2>
@@ -482,6 +504,10 @@
             </linearGradient>
           </defs>
           <path d="M4 7H92M4 65H92" stroke="#4d7cff" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+          <circle cx="9" cy="38" r="3.8" fill="#ffd54f"/>
+          <circle cx="9" cy="38" r="6.2" fill="none" stroke="#ffd54f" stroke-width="1.2" opacity=".4"/>
+          <circle cx="17" cy="38" r="2.1" fill="#ffd54f" opacity=".95"/>
+          <circle cx="22.5" cy="38" r="2.1" fill="#ffd54f" opacity=".7"/>
           <path d="M26 38L45.9 26.5A23 23 0 1 0 45.9 49.5Z" fill="url(#gpac)" stroke="#b47a00" stroke-width="1" stroke-linejoin="round"/>
           <circle cx="32.5" cy="24.5" r="2.6" fill="#151a26"/>
           <circle cx="51.5" cy="38" r="2.4" fill="#ffd9c7"/>
@@ -508,10 +534,20 @@
               <rect width="12" height="12" fill="#e8caa0"/>
               <rect x="12" y="12" width="12" height="12" fill="#e8caa0"/>
             </pattern>
+            <filter id="wgr">
+              <feTurbulence type="fractalNoise" baseFrequency=".9 .09" numOctaves="2" result="n"/>
+              <feColorMatrix in="n" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  .8 .8 .8 0 0"/>
+              <feComposite operator="in" in2="SourceGraphic"/>
+            </filter>
           </defs>
           <rect x="8" y="8" width="80" height="80" rx="14" fill="url(#chk)" stroke="#5a3620" stroke-width="2.5"/>
+          <rect x="9.5" y="9.5" width="77" height="77" rx="12" fill="#fff" filter="url(#wgr)" opacity=".28"/>
+          <rect x="8" y="8" width="80" height="80" rx="14" fill="none" stroke="#d8b877" stroke-width="1.2" opacity=".35"/>
           <g transform="translate(14 9) scale(1.55)" style="filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, .45))">
             <use href="#pc-n" class="pc w"/>
+          </g>
+          <g transform="translate(54 38) scale(1.25)" style="filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, .45))">
+            <use href="#pc-p" class="pc b"/>
           </g>
         </svg>
       </div>

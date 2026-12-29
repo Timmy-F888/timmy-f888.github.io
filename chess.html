@@ -228,6 +228,54 @@
 
   .actions { display: flex; gap: 8px; }
 
+  /* окно выбора фигуры при превращении пешки */
+  .promo-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(5, 8, 15, .65);
+    padding: 20px;
+  }
+
+  .promo {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 18px 20px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .55);
+    text-align: center;
+  }
+
+  .promo h2 { font-size: 16px; font-weight: 600; margin-bottom: 14px; }
+
+  .promo-choices { display: flex; gap: 10px; }
+
+  .promo-choices button {
+    display: grid;
+    place-items: center;
+    gap: 4px;
+    width: 76px;
+    padding: 8px 6px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 12px;
+    transition: .15s;
+  }
+
+  .promo-choices button:hover {
+    border-color: var(--accent);
+    color: var(--text);
+    transform: translateY(-2px);
+  }
+
+  .promo-choices .pc { width: 52px; height: 52px; }
+
   footer {
     text-align: center;
     color: var(--muted);
@@ -374,7 +422,7 @@
     </div>
   </div>
 
-  <footer>Пешка всегда превращается в ферзя</footer>
+  <footer>Дошедшая до конца пешка превращается в фигуру на ваш выбор</footer>
 
   <a class="back" href="index.html">← В меню</a>
 </div>
@@ -501,9 +549,13 @@ function inCheck(s, color) {
 
 // --- Генерация ходов ---
 function addPawn(moves, color, from, to, capture, ep) {
-  const m = { from, to, capture, ep };
-  if (to[0] === (color === 'w' ? 0 : 7)) m.promo = 'q'; // превращение в ферзя
-  moves.push(m);
+  const base = { from, to, capture, ep };
+  if (to[0] === (color === 'w' ? 0 : 7)) {
+    // превращение: на выбор ферзь, ладья, слон или конь (пешка и король — нельзя)
+    for (const t of ['q', 'r', 'b', 'n']) moves.push({ ...base, promo: t });
+  } else {
+    moves.push(base);
+  }
 }
 
 function pseudoMoves(s, color) {
@@ -775,16 +827,60 @@ function doMove(m) {
   if (!over && mode === 'ai' && state.turn === 'b') queueAi();
 }
 
-function queueAi() {
-  thinking = true;
-  renderStatus();
-  setTimeout(() => {
-    const cfg = LEVELS[level];
-    const m = chooseAiMove(state, cfg.depth, cfg.jitter);
-    thinking = false;
-    doMove(m);
-  }, 250);
-}
+  function queueAi() {
+    thinking = true;
+    renderStatus();
+    setTimeout(() => {
+      const cfg = LEVELS[level];
+      const m = chooseAiMove(state, cfg.depth, cfg.jitter);
+      thinking = false;
+      doMove(m);
+    }, 250);
+  }
+
+  // --- Превращение пешки: выбор фигуры ---
+  let promoPending = null; // варианты хода с превращением
+  let promoKeydown = null;
+
+  const PROMO_NAMES = { q: 'Ферзь', r: 'Ладья', b: 'Слон', n: 'Конь' };
+
+  function closePromoPicker() {
+    promoPending = null;
+    if (promoKeydown) {
+      document.removeEventListener('keydown', promoKeydown);
+      promoKeydown = null;
+    }
+    const el = document.getElementById('promo-backdrop');
+    if (el) el.remove();
+  }
+
+  function openPromoPicker(variants) {
+    promoPending = variants;
+    const color = state.turn;
+    const backdrop = document.createElement('div');
+    backdrop.className = 'promo-backdrop';
+    backdrop.id = 'promo-backdrop';
+    backdrop.innerHTML =
+      '<div class="promo"><h2>Пешка дошла до конца — выберите фигуру</h2><div class="promo-choices">' +
+      ['q', 'r', 'b', 'n'].map(t =>
+        `<button data-promo="${t}">${pieceSVG(t, color)}<span>${PROMO_NAMES[t]}</span></button>`
+      ).join('') +
+      '</div></div>';
+    // клик мимо окна или Esc — отменить ход
+    backdrop.addEventListener('click', e => {
+      if (e.target === backdrop) closePromoPicker();
+    });
+    backdrop.querySelectorAll('button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const m = promoPending.find(v => v.promo === btn.dataset.promo);
+        closePromoPicker();
+        if (m) doMove(m);
+      });
+    });
+    promoKeydown = e => { if (e.key === 'Escape') closePromoPicker(); };
+    document.addEventListener('keydown', promoKeydown);
+    document.body.appendChild(backdrop);
+  }
 
 function select(r, c) {
   sel = [r, c];
@@ -793,12 +889,16 @@ function select(r, c) {
 }
 
 function onSquare(r, c) {
-  if (over || thinking) return;
+  if (over || thinking || promoPending) return;
   if (mode === 'ai' && state.turn === 'b') return;
   const p = state.board[r][c];
   if (sel) {
-    const m = targets.find(t => t.to[0] === r && t.to[1] === c);
-    if (m) { doMove(m); return; }
+    const found = targets.filter(t => t.to[0] === r && t.to[1] === c);
+    if (found.length) {
+      if (found.length === 1) doMove(found[0]);
+      else openPromoPicker(found); // несколько вариантов = превращение пешки
+      return;
+    }
     if (p && p.c === state.turn) { select(r, c); return; }
     sel = null;
     targets = [];
@@ -809,6 +909,7 @@ function onSquare(r, c) {
 }
 
 function newGame() {
+  closePromoPicker();
   state = newState();
   history = [];
   last = null;
@@ -822,6 +923,7 @@ function newGame() {
 }
 
 function undo() {
+  if (promoPending) { closePromoPicker(); return; } // открыт выбор фигуры — только отменить его
   if (thinking || !history.length) return;
   let snap = history.pop();
   // против компьютера откатываем и его ответ
